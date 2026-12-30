@@ -1,0 +1,8 @@
+{
+  "name": "Remix CivicDesk — Public Grievance \u0026 Civic Issue Reporting System",
+  "description": "A civic grievance portal allowing citizens to report potholes, streetlight failures, drainage issues, and other urban problems, inspect ward maps, and monitor real-time complaint resolution status.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

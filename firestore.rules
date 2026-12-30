@@ -1,0 +1,376 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net — deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Primitives & Identity Helpers
+    // -------------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'deepikagowdab@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isShortId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 64 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // -------------------------------------------------------------------------
+    // Domain Validation Blueprints (no existing() or diff() inside helpers)
+    // -------------------------------------------------------------------------
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'role', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.uid == userId &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        data.role == 'citizen' &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'phone', 'defaultWardId', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'phone', 'defaultWardId', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.uid == userId &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.phone is string && data.phone.size() <= 24 && data.phone.matches('^[0-9+\\-\\s()]*$') &&
+        data.defaultWardId is string && data.defaultWardId.size() <= 16 && data.defaultWardId.matches('^ward-[0-9]{2}$') &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidGrievance(data, grievanceId) {
+      return data.keys().hasAll([
+        'id', 'trackingCode', 'title', 'description', 'category', 'priority',
+        'status', 'wardId', 'wardName', 'locationLabel', 'mapX', 'mapY',
+        'department', 'assignedOfficer', 'slaHours', 'reporterId', 'reporterName',
+        'photoKey', 'upvotesCount', 'latestRemark', 'isPublic', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'trackingCode', 'title', 'description', 'category', 'priority',
+        'status', 'wardId', 'wardName', 'locationLabel', 'mapX', 'mapY',
+        'department', 'assignedOfficer', 'slaHours', 'reporterId', 'reporterName',
+        'photoKey', 'upvotesCount', 'latestRemark', 'isPublic', 'createdAt', 'updatedAt'
+      ]) &&
+      isShortId(data.id) &&
+      data.id == grievanceId &&
+      data.trackingCode is string && data.trackingCode.size() <= 20 && data.trackingCode.matches('^GRV-[0-9]{4}-[0-9]{4}$') &&
+      data.title is string && data.title.size() >= 5 && data.title.size() <= 120 &&
+      data.description is string && data.description.size() >= 10 && data.description.size() <= 1000 &&
+      data.category in ['pothole', 'streetlight', 'drainage', 'waste', 'water', 'footpath'] &&
+      data.priority in ['low', 'medium', 'high', 'critical'] &&
+      data.status in ['submitted', 'under_review', 'in_progress', 'resolved', 'rejected'] &&
+      data.wardId is string && data.wardId.size() <= 16 && data.wardId.matches('^ward-[0-9]{2}$') &&
+      data.wardName is string && data.wardName.size() >= 2 && data.wardName.size() <= 60 &&
+      data.locationLabel is string && data.locationLabel.size() >= 3 && data.locationLabel.size() <= 140 &&
+      data.mapX is number && data.mapX >= 0 && data.mapX <= 100 &&
+      data.mapY is number && data.mapY >= 0 && data.mapY <= 100 &&
+      data.department is string && data.department.size() >= 2 && data.department.size() <= 80 &&
+      data.assignedOfficer is string && data.assignedOfficer.size() >= 2 && data.assignedOfficer.size() <= 80 &&
+      data.slaHours is number && data.slaHours >= 1 && data.slaHours <= 720 &&
+      isValidId(data.reporterId) &&
+      data.reporterName is string && data.reporterName.size() >= 1 && data.reporterName.size() <= 80 &&
+      data.photoKey in ['none', 'pothole', 'streetlight', 'drainage', 'waste'] &&
+      data.upvotesCount is number && data.upvotesCount >= 0 && data.upvotesCount <= 1000000 &&
+      data.latestRemark is string && data.latestRemark.size() <= 300 &&
+      data.isPublic is bool &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidHistoryEvent(data, grievanceId, eventId) {
+      return data.keys().hasAll([
+        'id', 'grievanceId', 'status', 'remark', 'actorId', 'actorName', 'actorRole', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id', 'grievanceId', 'status', 'remark', 'actorId', 'actorName', 'actorRole', 'createdAt'
+      ]) &&
+      isShortId(data.id) &&
+      data.id == eventId &&
+      isShortId(data.grievanceId) &&
+      data.grievanceId == grievanceId &&
+      data.status in ['submitted', 'under_review', 'in_progress', 'resolved', 'rejected'] &&
+      data.remark is string && data.remark.size() >= 2 && data.remark.size() <= 300 &&
+      isValidId(data.actorId) &&
+      data.actorId == request.auth.uid &&
+      data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 80 &&
+      data.actorRole in ['citizen', 'officer'] &&
+      data.createdAt is timestamp;
+    }
+
+    function isValidUpvote(data, grievanceId, userId) {
+      return data.keys().hasAll(['userId', 'grievanceId', 'createdAt']) &&
+        data.keys().hasOnly(['userId', 'grievanceId', 'createdAt']) &&
+        isValidId(data.userId) &&
+        data.userId == userId &&
+        data.userId == request.auth.uid &&
+        isShortId(data.grievanceId) &&
+        data.grievanceId == grievanceId &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidGrievanceContact(data, grievanceId) {
+      return data.keys().hasAll(['grievanceId', 'reporterId', 'reporterEmail', 'reporterPhone', 'createdAt']) &&
+        data.keys().hasOnly(['grievanceId', 'reporterId', 'reporterEmail', 'reporterPhone', 'createdAt']) &&
+        isShortId(data.grievanceId) &&
+        data.grievanceId == grievanceId &&
+        isValidId(data.reporterId) &&
+        data.reporterId == request.auth.uid &&
+        data.reporterEmail is string && data.reporterEmail.size() >= 3 && data.reporterEmail.size() <= 160 &&
+        data.reporterPhone is string && data.reporterPhone.size() <= 24 && data.reporterPhone.matches('^[0-9+\\-\\s()]*$') &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidSeedMeta(data) {
+      return data.keys().hasAll(['seeded', 'seededBy', 'seededAt']) &&
+        data.keys().hasOnly(['seeded', 'seededBy', 'seededAt']) &&
+        data.seeded is bool &&
+        isValidId(data.seededBy) &&
+        data.seededBy == request.auth.uid &&
+        data.seededAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // /admins — Read-only check for admins; no client mutations
+    // -------------------------------------------------------------------------
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isOwner(adminId) || isAdmin());
+      allow list, create, update, delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // /users/{userId} — Non-PII public profile metadata
+    // -------------------------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().role == existing().role &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']);
+
+      allow delete: if false;
+
+      // /users/{userId}/private/{docId} — Strictly isolated PII
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+
+        allow create: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(docId) &&
+          isValidUserPrivateInfo(incoming(), userId) &&
+          incoming().updatedAt == request.time;
+
+        allow update: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(docId) &&
+          isValidUserPrivateInfo(incoming(), userId) &&
+          incoming().uid == existing().uid &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['email', 'phone', 'defaultWardId', 'updatedAt']);
+
+        allow delete: if false;
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // /grievances/{grievanceId} — Public civic grievance ledger (Zero PII)
+    // -------------------------------------------------------------------------
+    match /grievances/{grievanceId} {
+      allow get: if isShortId(grievanceId) && (
+        existing().isPublic == true ||
+        (isVerifiedUser() && (existing().reporterId == request.auth.uid || isAdmin()))
+      );
+
+      allow list: if resource.data.isPublic == true ||
+        (isVerifiedUser() && (resource.data.reporterId == request.auth.uid || isAdmin()));
+
+      allow create: if isVerifiedUser() &&
+        isShortId(grievanceId) &&
+        isValidGrievance(incoming(), grievanceId) &&
+        incoming().reporterId == request.auth.uid &&
+        incoming().isPublic == true &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          (incoming().status == 'submitted' && incoming().upvotesCount == 0) ||
+          isAdmin()
+        );
+
+      allow update: if isVerifiedUser() &&
+        isShortId(grievanceId) &&
+        isValidGrievance(incoming(), grievanceId) &&
+        incoming().id == existing().id &&
+        incoming().trackingCode == existing().trackingCode &&
+        incoming().reporterId == existing().reporterId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          // Admin full lifecycle management
+          isAdmin() ||
+          // Citizen atomic upvote increment/decrement (terminal-locked? allowed on open issues)
+          (
+            existing().isPublic == true &&
+            !(existing().status in ['resolved', 'rejected']) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['upvotesCount', 'updatedAt']) &&
+            (
+              (
+                incoming().upvotesCount == existing().upvotesCount + 1 &&
+                !exists(/databases/$(database)/documents/grievances/$(grievanceId)/upvotes/$(request.auth.uid)) &&
+                existsAfter(/databases/$(database)/documents/grievances/$(grievanceId)/upvotes/$(request.auth.uid))
+              ) ||
+              (
+                incoming().upvotesCount == existing().upvotesCount - 1 &&
+                exists(/databases/$(database)/documents/grievances/$(grievanceId)/upvotes/$(request.auth.uid)) &&
+                !existsAfter(/databases/$(database)/documents/grievances/$(grievanceId)/upvotes/$(request.auth.uid))
+              )
+            )
+          ) ||
+          // Reporter may refine description/location only while still 'submitted'
+          (
+            existing().reporterId == request.auth.uid &&
+            existing().status == 'submitted' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'locationLabel', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isShortId(grievanceId) && isAdmin();
+
+      // /grievances/{grievanceId}/history/{eventId} — Append-only timeline
+      match /history/{eventId} {
+        allow get: if isShortId(grievanceId) && isShortId(eventId) && (
+          get(/databases/$(database)/documents/grievances/$(grievanceId)).data.isPublic == true ||
+          isAdmin()
+        );
+
+        allow list: if isShortId(grievanceId) && (
+          get(/databases/$(database)/documents/grievances/$(grievanceId)).data.isPublic == true ||
+          isAdmin()
+        );
+
+        allow create: if isVerifiedUser() &&
+          isShortId(grievanceId) &&
+          isShortId(eventId) &&
+          isValidHistoryEvent(incoming(), grievanceId, eventId) &&
+          incoming().createdAt == request.time &&
+          existsAfter(/databases/$(database)/documents/grievances/$(grievanceId)) &&
+          (
+            (
+              incoming().actorRole == 'officer' &&
+              isAdmin()
+            ) ||
+            (
+              incoming().actorRole == 'citizen' &&
+              incoming().status == 'submitted' &&
+              getAfter(/databases/$(database)/documents/grievances/$(grievanceId)).data.reporterId == request.auth.uid
+            )
+          );
+
+        allow update, delete: if false;
+      }
+
+      // /grievances/{grievanceId}/upvotes/{userId} — Per-user endorsement
+      match /upvotes/{userId} {
+        allow get: if isShortId(grievanceId) && isValidId(userId) && isOwner(userId);
+        allow list: if isVerifiedUser() && (resource.data.userId == request.auth.uid || isAdmin());
+
+        allow create: if isOwner(userId) &&
+          isShortId(grievanceId) &&
+          isValidId(userId) &&
+          isValidUpvote(incoming(), grievanceId, userId) &&
+          incoming().createdAt == request.time &&
+          exists(/databases/$(database)/documents/grievances/$(grievanceId)) &&
+          getAfter(/databases/$(database)/documents/grievances/$(grievanceId)).data.upvotesCount ==
+            get(/databases/$(database)/documents/grievances/$(grievanceId)).data.upvotesCount + 1;
+
+        allow update: if false;
+
+        allow delete: if isOwner(userId) &&
+          isShortId(grievanceId) &&
+          isValidId(userId) &&
+          exists(/databases/$(database)/documents/grievances/$(grievanceId)) &&
+          getAfter(/databases/$(database)/documents/grievances/$(grievanceId)).data.upvotesCount ==
+            get(/databases/$(database)/documents/grievances/$(grievanceId)).data.upvotesCount - 1;
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // /grievanceContacts/{grievanceId} — Strictly isolated reporter PII
+    // -------------------------------------------------------------------------
+    match /grievanceContacts/{grievanceId} {
+      allow get: if isShortId(grievanceId) && (
+        isAdmin() ||
+        (isVerifiedUser() && existing().reporterId == request.auth.uid)
+      );
+
+      allow list: if isVerifiedUser() && (
+        isAdmin() ||
+        resource.data.reporterId == request.auth.uid
+      );
+
+      allow create: if isVerifiedUser() &&
+        isShortId(grievanceId) &&
+        isValidGrievanceContact(incoming(), grievanceId) &&
+        incoming().createdAt == request.time &&
+        getAfter(/databases/$(database)/documents/grievances/$(grievanceId)).data.reporterId == request.auth.uid;
+
+      allow update, delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // /meta/{docId} — Public seed status sentinel (admin write only)
+    // -------------------------------------------------------------------------
+    match /meta/{docId} {
+      allow get: if isValidId(docId);
+      allow list: if false;
+      allow create, update: if isAdmin() &&
+        isValidId(docId) &&
+        isValidSeedMeta(incoming()) &&
+        incoming().seededAt == request.time;
+      allow delete: if false;
+    }
+  }
+}

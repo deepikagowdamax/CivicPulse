@@ -1,0 +1,345 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Publicly minimal account metadata for an authenticated citizen or officer (no PII).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "role": {
+          "type": "string",
+          "enum": ["citizen"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Owner/admin isolated PII contact preferences for a registered user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 24,
+          "pattern": "^[0-9+\\-\\s()]*$"
+        },
+        "defaultWardId": {
+          "type": "string",
+          "maxLength": 16,
+          "pattern": "^ward-[0-9]{2}$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "phone", "defaultWardId", "updatedAt"]
+    },
+    "Grievance": {
+      "title": "Grievance",
+      "description": "Publicly transparent civic grievance record without reporter PII.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "trackingCode": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^GRV-[0-9]{4}-[0-9]{4}$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 1000
+        },
+        "category": {
+          "type": "string",
+          "enum": ["pothole", "streetlight", "drainage", "waste", "water", "footpath"]
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["low", "medium", "high", "critical"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["submitted", "under_review", "in_progress", "resolved", "rejected"]
+        },
+        "wardId": {
+          "type": "string",
+          "maxLength": 16,
+          "pattern": "^ward-[0-9]{2}$"
+        },
+        "wardName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "locationLabel": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 140
+        },
+        "mapX": {
+          "type": "number"
+        },
+        "mapY": {
+          "type": "number"
+        },
+        "department": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "assignedOfficer": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "slaHours": {
+          "type": "number"
+        },
+        "reporterId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "reporterName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "photoKey": {
+          "type": "string",
+          "enum": ["none", "pothole", "streetlight", "drainage", "waste"]
+        },
+        "upvotesCount": {
+          "type": "number"
+        },
+        "latestRemark": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "isPublic": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "trackingCode",
+        "title",
+        "description",
+        "category",
+        "priority",
+        "status",
+        "wardId",
+        "wardName",
+        "locationLabel",
+        "mapX",
+        "mapY",
+        "department",
+        "assignedOfficer",
+        "slaHours",
+        "reporterId",
+        "reporterName",
+        "photoKey",
+        "upvotesCount",
+        "latestRemark",
+        "isPublic",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GrievanceHistoryEvent": {
+      "title": "GrievanceHistoryEvent",
+      "description": "Immutable timeline audit event recording status transitions on a grievance.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "grievanceId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["submitted", "under_review", "in_progress", "resolved", "rejected"]
+        },
+        "remark": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 300
+        },
+        "actorId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "actorRole": {
+          "type": "string",
+          "enum": ["citizen", "officer"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "grievanceId", "status", "remark", "actorId", "actorName", "actorRole", "createdAt"]
+    },
+    "GrievanceUpvote": {
+      "title": "GrievanceUpvote",
+      "description": "Single-user endorsement record used to prevent duplicate upvotes and maintain atomic counts.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "grievanceId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "grievanceId", "createdAt"]
+    },
+    "GrievanceContact": {
+      "title": "GrievanceContact",
+      "description": "PII-isolated reporter contact details accessible only by the submitting citizen or verified municipal admins.",
+      "type": "object",
+      "properties": {
+        "grievanceId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "reporterId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "reporterEmail": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "reporterPhone": {
+          "type": "string",
+          "maxLength": 24,
+          "pattern": "^[0-9+\\-\\s()]*$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["grievanceId", "reporterId", "reporterEmail", "reporterPhone", "createdAt"]
+    },
+    "SeedMeta": {
+      "title": "SeedMeta",
+      "description": "Sentinel flag preventing duplicate demo dataset seeding.",
+      "type": "object",
+      "properties": {
+        "seeded": {
+          "type": "boolean"
+        },
+        "seededBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "seededAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["seeded", "seededBy", "seededAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Publicly minimal user profile records (non-PII)."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Owner/admin isolated PII contact information for users."
+    },
+    "/grievances/{grievanceId}": {
+      "schema": { "$ref": "#/entities/Grievance" },
+      "description": "Civic grievance reports visible in the public resolution tracker (no PII)."
+    },
+    "/grievances/{grievanceId}/history/{eventId}": {
+      "schema": { "$ref": "#/entities/GrievanceHistoryEvent" },
+      "description": "Append-only resolution timeline audit events for each grievance."
+    },
+    "/grievances/{grievanceId}/upvotes/{userId}": {
+      "schema": { "$ref": "#/entities/GrievanceUpvote" },
+      "description": "Per-citizen upvote documents maintaining atomic upvotesCount."
+    },
+    "/grievanceContacts/{grievanceId}": {
+      "schema": { "$ref": "#/entities/GrievanceContact" },
+      "description": "Owner/admin isolated contact information tied to a grievance."
+    },
+    "/meta/{docId}": {
+      "schema": { "$ref": "#/entities/SeedMeta" },
+      "description": "Sentinel metadata document used to ensure one-time admin seeding."
+    }
+  }
+}
